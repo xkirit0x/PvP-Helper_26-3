@@ -2,6 +2,6 @@
   "required": true,
   "package": "de.pvphelper.mixin",
   "compatibilityLevel": "JAVA_25",
-  "client": ["DropMixin", "ContainerScreenMixin", "HudMixin", "ParticleMixin", "ItemRendererMixin", "ItemStateMixin", "TotemPopMixin", "NameMixin", "TotemAnimationMixin", "ShieldMixin"],
+  "client": ["DropMixin", "ContainerScreenMixin", "HudMixin", "ParticleMixin", "ItemRendererMixin", "ItemStateMixin", "BlockLeakMixin", "TotemPopMixin", "NameMixin", "TotemAnimationMixin", "ShieldMixin"],
   "injectors": { "defaultRequire": 1 }
 }

@@ -29,6 +29,7 @@ public class Config {
     public boolean colors = true;
     public float saturation = 1f, contrast = 1f, brightness = 1f, hue = 0f;
     public int theme = 0;
+    public boolean hideCoords, noRotation, noOffset, hideChatCoords, hideOres;
     public float transparency = 0.2f;
     public int profile = 1;
     public boolean kitCheck = true, summary = true, highlight = true;

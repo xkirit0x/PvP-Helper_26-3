@@ -22,7 +22,7 @@ public class PackMixer {
 
     public static List<String> packs(Path dir) {
         try (Stream<Path> files = Files.list(dir)) {
-            return files.filter(p -> !p.getFileName().toString().equals(NAME))
+            return files.filter(p -> !p.getFileName().toString().startsWith("pvphelper_"))
                     .filter(p -> p.toString().endsWith(".zip") || Files.exists(p.resolve("pack.mcmeta")))
                     .map(p -> p.getFileName().toString()).sorted().toList();
         } catch (IOException e) {
@@ -76,6 +76,52 @@ public class PackMixer {
             e.printStackTrace();
         }
         return data[0];
+    }
+
+    private static final String LEAK = "pvphelper_antileak";
+
+    /** Legt das Tarn-Pack an (Bedrock und Erze sehen aus wie Gestein) und schaltet es an oder aus. */
+    public static void antiLeak(Minecraft mc, boolean on) {
+        try {
+            Path pack = mc.getResourcePackDirectory().resolve(LEAK);
+            String id = "file/" + LEAK;
+            if (on) {
+                Path states = pack.resolve("assets/minecraft/blockstates");
+                Files.createDirectories(states);
+                Files.writeString(pack.resolve("pack.mcmeta"),
+                        "{\"pack\":{\"description\":\"PvP Helper Anti-Leak\",\"min_format\":75,\"max_format\":999}}");
+                state(states, "bedrock", "deepslate");
+                for (String ore : new String[]{"coal", "iron", "copper", "gold", "redstone", "emerald", "lapis", "diamond"}) {
+                    state(states, ore + "_ore", "stone");
+                    state(states, "deepslate_" + ore + "_ore", "deepslate");
+                }
+                for (String block : new String[]{"nether_gold_ore", "nether_quartz_ore", "ancient_debris"}) {
+                    state(states, block, "netherrack");
+                }
+            }
+            var repo = mc.getResourcePackRepository();
+            repo.reload();
+            List<String> selected = new ArrayList<>(repo.getSelectedIds());
+            selected.remove(id);
+            if (on) selected.add(id);
+            repo.setSelected(selected);
+            mc.options.resourcePacks.remove(id);
+            mc.options.incompatibleResourcePacks.remove(id);
+            if (on) {
+                mc.options.resourcePacks.add(id);
+                var added = repo.getPack(id);
+                if (added != null && !added.getCompatibility().isCompatible()) mc.options.incompatibleResourcePacks.add(id);
+            }
+            mc.options.save();
+            mc.reloadResourcePacks();
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+
+    private static void state(Path folder, String block, String model) throws IOException {
+        Files.writeString(folder.resolve(block + ".json"),
+                "{\"variants\":{\"\":{\"model\":\"minecraft:block/" + model + "\"}}}");
     }
 
     public static String apply(Minecraft mc) {

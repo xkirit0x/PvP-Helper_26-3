@@ -6,6 +6,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mojang.serialization.JsonOps;
 import net.minecraft.world.item.component.ItemContainerContents;
+import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
@@ -49,7 +50,18 @@ public final class Extras {
         return items;
     }
 
+    // drei Zahlen hintereinander, z. B. "120 64 -3500" oder "X: 120, Y: 64, Z: -3500"
+    private static final java.util.regex.Pattern COORDS = java.util.regex.Pattern.compile(
+            "(?<![\\d.])-?\\d{1,8}(\\.\\d+)?\\s*[,/ ]\\s*(y\\s*[:=]?\\s*)?-?\\d{1,4}(\\.\\d+)?\\s*[,/ ]\\s*(z\\s*[:=]?\\s*)?-?\\d{1,8}",
+            java.util.regex.Pattern.CASE_INSENSITIVE);
+
+    private static boolean allowed(net.minecraft.network.chat.Component message) {
+        return !Config.INSTANCE.hideChatCoords || !COORDS.matcher(message.getString()).find();
+    }
+
     public static void register() {
+        ClientReceiveMessageEvents.ALLOW_GAME.register((message, overlay) -> allowed(message));
+        ClientReceiveMessageEvents.ALLOW_CHAT.register((message, signed, sender, params, time) -> allowed(message));
         ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
             if (screen instanceof AbstractContainerScreen<?> container && !(screen instanceof CreativeModeInventoryScreen)) {
                 ScreenEvents.afterExtract(screen).register((s, g, mouseX, mouseY, tick) -> draw(g, container));

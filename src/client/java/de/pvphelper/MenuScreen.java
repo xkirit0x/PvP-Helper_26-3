@@ -18,7 +18,7 @@ import java.util.function.Supplier;
 
 /** Hauptmenü: Seitenleiste, Suche, Profile und Kacheln. */
 public class MenuScreen extends Screen {
-    private static final String[] TABS = {"Items", "Inventar", "Kampf", "HUD-Anzeigen", "Partikel", "Grafik", "Design", "Profile"};
+    private static final String[] TABS = {"Items", "Inventar", "Kampf", "HUD-Anzeigen", "Partikel", "Grafik", "Design", "Profile", "Anti-Leak"};
     private static final int SIDE = 112, CARD_H = 56, GAP = 5;
     private static int tab;
 
@@ -127,6 +127,30 @@ public class MenuScreen extends Screen {
         l.add(new Card(5, "Packs", "Texture Packs", "Texturen einzeln wählen", null, null,
                 "Öffnen", () -> go(new PackScreen(this))));
 
+        boolean all = c.hideCoords && c.hideChatCoords && c.noRotation && c.noOffset && c.hideOres;
+        l.add(new Card(8, "Alles auf einmal", "Anti-Leak", "Schaltet alles darunter an oder aus", () -> all, v -> {
+            boolean packChanges = c.hideOres != v;
+            c.hideCoords = c.hideChatCoords = c.noRotation = c.noOffset = c.hideOres = v;
+            minecraft.options.reducedDebugInfo().set(v);
+            // lädt die Ressourcen neu, dadurch werden auch die Blöcke neu gezeichnet
+            if (packChanges) PackMixer.antiLeak(minecraft, v);
+        }, null, null));
+        l.add(new Card(8, "Erze und Bedrock", "Erze tarnen", "Erze und Bedrock sehen aus wie Gestein",
+                () -> c.hideOres, v -> {
+                    c.hideOres = v;
+                    PackMixer.antiLeak(minecraft, v);
+                }, null, null));
+        l.add(new Card(8, "Koordinaten", "F3 verbergen", "Keine Koordinaten im F3-Menü", () -> c.hideCoords, v -> {
+            c.hideCoords = v;
+            minecraft.options.reducedDebugInfo().set(v);
+        }, null, null));
+        l.add(new Card(8, "Koordinaten", "Chat filtern", "Nachrichten mit Koordinaten ausblenden",
+                () -> c.hideChatCoords, v -> c.hideChatCoords = v, null, null));
+        l.add(new Card(8, "Blöcke (danach F3+A)", "Keine Rotation", "Blöcke sehen alle gleich gedreht aus",
+                () -> c.noRotation, v -> c.noRotation = v, null, null));
+        l.add(new Card(8, "Blöcke (danach F3+A)", "Kein Versatz", "Gras und Blumen stehen mittig",
+                () -> c.noOffset, v -> c.noOffset = v, null, null));
+
         for (int i = 0; i < Theme.NAMES.length; i++) {
             int n = i;
             l.add(new Card(6, "Menüfarbe", Theme.NAMES[i], "", null, null,
@@ -223,7 +247,7 @@ public class MenuScreen extends Screen {
 
         g.text(font, "PvP Helper", x + 12, y + 11, Theme.accent());
         Item[] icons = {Items.TRIPWIRE_HOOK, Items.CHEST, Items.DIAMOND_SWORD, Items.COMPASS,
-                Items.BLAZE_POWDER, Items.PAINTING, Items.BRUSH, Items.PLAYER_HEAD};
+                Items.BLAZE_POWDER, Items.PAINTING, Items.BRUSH, Items.PLAYER_HEAD, Items.SPYGLASS};
         int step = Math.min(24, (h - 54) / TABS.length);
         for (int i = 0; i < TABS.length; i++) {
             int ty = y + 26 + i * step, n = i;
