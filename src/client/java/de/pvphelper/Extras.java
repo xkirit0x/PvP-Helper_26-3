@@ -4,6 +4,8 @@ import com.google.gson.Gson;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.mojang.serialization.JsonOps;
+import net.minecraft.world.item.component.ItemContainerContents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
@@ -26,6 +28,26 @@ import java.util.Map;
 /** Profile, Kit-Check und Inventar-Suche. */
 public final class Extras {
     private static final Path PROFILES = FabricLoader.getInstance().getConfigDir().resolve("pvphelper-profiles.json");
+
+    // Inhalt je Shulkerbox nur einmal auslesen
+    private static final Map<ItemContainerContents, Map<String, Integer>> CONTENTS = new java.util.WeakHashMap<>();
+
+    /** Liest den Inhalt so, wie Minecraft ihn speichert: eine Liste aus Slot und Item. */
+    private static Map<String, Integer> read(ItemContainerContents content) {
+        Map<String, Integer> items = new LinkedHashMap<>();
+        var player = Minecraft.getInstance().player;
+        if (player == null) return items;
+        var ops = player.registryAccess().createSerializationContext(JsonOps.INSTANCE);
+        ItemContainerContents.CODEC.encodeStart(ops, content).result().ifPresent(json -> {
+            for (JsonElement entry : json.getAsJsonArray()) {
+                JsonObject item = entry.getAsJsonObject().getAsJsonObject("item");
+                if (item == null) continue;
+                int amount = item.has("count") ? item.get("count").getAsInt() : 1;
+                items.merge(item.get("id").getAsString(), amount, Integer::sum);
+            }
+        });
+        return items;
+    }
 
     public static void register() {
         ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
@@ -73,7 +95,7 @@ public final class Extras {
         if (stack.isEmpty()) return;
         result.merge(Config.id(stack), stack.getCount(), Integer::sum);
         var content = stack.get(DataComponents.CONTAINER);
-        if (content != null) content.allItemsCopyStream().forEach(inner -> count(inner, result));
+        if (content != null) CONTENTS.computeIfAbsent(content, Extras::read).forEach((id, n) -> result.merge(id, n, Integer::sum));
     }
 
     public static void highlight(GuiGraphicsExtractor g, Slot slot) {
