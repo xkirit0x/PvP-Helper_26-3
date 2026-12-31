@@ -9,18 +9,14 @@ jobs:
         with:
           distribution: temurin
           java-version: 25
-      - run: chmod +x gradlew && ./gradlew build
-      - name: Namen für den Farbfilter auslesen
+      - name: Doppelte Kopien aussortieren
         run: |
-          CP=$(find . "$HOME/.gradle" -name '*.jar' | grep -iE "minecraft|renderpearl" | tr '\n' ':')
-          for j in $(echo "$CP" | tr ':' '\n'); do unzip -Z1 "$j" 2>/dev/null; done \
-            | grep -E '\.class$' | sed 's/\.class$//; s#/#.#g' | sort -u > alle.txt
-          grep -E '(renderpearl\.api\.(pipeline|commands|buffers|textures|device\.GpuDevice)|renderpearl\.api\.GpuFormat|blaze3d\.(pipeline\.(RenderTarget|TextureTarget)|resource\.|systems\.RenderSystem)|client\.renderer\.(GameRenderer|PostChain|PostPass|ShaderManager|RenderPipelines|PipelineCache|BindGroupLayouts)($|\$))' alle.txt \
-            | while read -r c; do javap -p -cp "$CP" "$c"; done > signaturen.txt 2>&1
-          wc -l signaturen.txt
+          KEEP=src/client/java/de/pvphelper/ColorFilter.java
+          grep -rlE "class ColorFilter\b" src | grep -vx "$KEEP" | while read -r f; do
+            echo "Doppelt, wird ignoriert: $f"; rm "$f"
+          done
+      - run: chmod +x gradlew && ./gradlew build
       - uses: actions/upload-artifact@v4
         with:
           name: pvp-helper-jar
-          path: |
-            build/libs/*.jar
-            signaturen.txt
+          path: build/libs/
