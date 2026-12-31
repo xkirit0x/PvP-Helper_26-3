@@ -124,6 +124,15 @@ public class MenuScreen extends Screen {
         l.add(new Card(4, "Effekte", "Eigene Effekte", "Partikel an dir", () -> !c.hideOwnEffects, v -> c.hideOwnEffects = !v, null, null));
         l.add(new Card(4, "Effekte", "Effekte anderer", "Partikel an anderen", () -> !c.hideOtherEffects, v -> c.hideOtherEffects = !v, null, null));
 
+        l.add(new Card(5, "Farben", "Farbfilter", "Farben der Spielwelt", () -> c.colors, v -> c.colors = v,
+                "Regler", () -> sliders("Farbfilter", () -> {
+                    c.saturation = c.contrast = c.brightness = 1f;
+                    c.hue = 0f;
+                },
+                new Slider("Sättigung", 0f, 2f, () -> c.saturation, v -> c.saturation = v, "%"),
+                new Slider("Kontrast", 0.5f, 1.5f, () -> c.contrast, v -> c.contrast = v, "%"),
+                new Slider("Helligkeit", 0.5f, 1.5f, () -> c.brightness, v -> c.brightness = v, "%"),
+                new Slider("Farbton", -180f, 180f, () -> c.hue, v -> c.hue = v, "°"))));
         l.add(new Card(5, "Packs", "Texture Packs", "Texturen einzeln wählen", null, null,
                 "Öffnen", () -> go(new PackScreen(this))));
 
