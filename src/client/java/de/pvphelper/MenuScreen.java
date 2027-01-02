@@ -114,7 +114,7 @@ public class MenuScreen extends Screen {
         l.add(new Card(1, "Suche", "Umrahmung", "Treffer farbig markieren", () -> c.highlight, v -> c.highlight = v,
                 "Items", () -> go(ItemScreen.search(this))));
         l.add(new Card(1, "Suche", "Rahmenfarbe", "Farbe der Umrahmung", null, null,
-                "Regler", () -> sliders("Rahmenfarbe", () -> {
+                "Farbe", () -> sliders("Rahmenfarbe", () -> {
                     c.highlightRed = 139f;
                     c.highlightGreen = 92f;
                     c.highlightBlue = 246f;
@@ -318,6 +318,25 @@ public class MenuScreen extends Screen {
             for (Slider s : popup) {
                 slider(g, s, cx + 8, sy, cw - 16);
                 sy += 30;
+            }
+            // fertige Farben zum Anklicken
+            if (popupTitle.equals("Rahmenfarbe")) {
+                Config c = Config.INSTANCE;
+                int[] colors = {0x8B5CF6, 0x3B82F6, 0x14B8A6, 0x22C55E, 0xFACC15, 0xF97316, 0xEF4444, 0xEC4899,
+                        0xFFFFFF, 0x9CA3AF, 0x000000};
+                int size = Math.min(16, (cw - 16) / colors.length - 3);
+                int current = (int) c.highlightRed << 16 | (int) c.highlightGreen << 8 | (int) c.highlightBlue;
+                for (int i = 0; i < colors.length; i++) {
+                    int color = colors[i], sx = cx + 8 + i * (size + 3), row = sy;
+                    if (color == current) round(g, sx - 1, row - 1, size + 2, size + 2, 4, 0xFFFFFFFF);
+                    round(g, sx, row, size, size, 3, 0xFF000000 | color);
+                    hits.add(new Hit(sx, row, size, size, mx -> {
+                        c.highlightRed = color >> 16 & 255;
+                        c.highlightGreen = color >> 8 & 255;
+                        c.highlightBlue = color & 255;
+                    }, false));
+                }
+                sy += size + 8;
             }
             if (popupReset != null) button(g, "Zurücksetzen", cx + 8, sy, 90, 0xFF3D3459, popupReset);
             button(g, "Fertig", cx + cw - 68, sy, 60, Theme.accent(), () -> popup = null);
