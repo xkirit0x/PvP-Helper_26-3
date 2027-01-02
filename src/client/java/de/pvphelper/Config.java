@@ -33,6 +33,8 @@ public class Config {
     public float transparency = 0.2f;
     public int profile = 1;
     public boolean kitCheck = true, summary = true, highlight = true;
+    public boolean summaryOpen = true;
+    public float highlightRed = 139f, highlightGreen = 92f, highlightBlue = 246f;
     public Map<String, Integer> kit = new java.util.LinkedHashMap<>();
     public Set<String> searched = new HashSet<>();
     public boolean totemCounter = true, totemPop = true;

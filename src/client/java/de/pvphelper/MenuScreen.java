@@ -43,8 +43,23 @@ public class MenuScreen extends Screen {
     private Hit dragging;
     private int scroll, maxScroll;
 
+    private Screen parent;
+
     public MenuScreen() {
         super(Component.literal("PvP Helper"));
+    }
+
+    /** Öffnet den Reiter "Inventar" und kehrt danach zum vorherigen Fenster zurück. */
+    static MenuScreen inventory(Screen parent) {
+        tab = 1;
+        MenuScreen screen = new MenuScreen();
+        screen.parent = parent;
+        return screen;
+    }
+
+    @Override
+    public void onClose() {
+        minecraft.gui.setScreen(parent);
     }
 
     private int pw() {
@@ -94,10 +109,19 @@ public class MenuScreen extends Screen {
         l.add(new Card(0, "Am Boden", "Item-Größen", "Größe liegender Items", null, null,
                 "Öffnen", () -> go(new ItemScreen(this, true))));
 
-        l.add(new Card(1, "Suche", "Zusammenfassung", "Items in Inventaren zählen", () -> c.summary, v -> c.summary = v,
+        l.add(new Card(1, "Suche", "Zusammenfassung", "Leiste bei /invsee", () -> c.summary, v -> c.summary = v,
                 "Items", () -> go(ItemScreen.search(this))));
         l.add(new Card(1, "Suche", "Umrahmung", "Treffer farbig markieren", () -> c.highlight, v -> c.highlight = v,
                 "Items", () -> go(ItemScreen.search(this))));
+        l.add(new Card(1, "Suche", "Rahmenfarbe", "Farbe der Umrahmung", null, null,
+                "Regler", () -> sliders("Rahmenfarbe", () -> {
+                    c.highlightRed = 139f;
+                    c.highlightGreen = 92f;
+                    c.highlightBlue = 246f;
+                },
+                new Slider("Rot", 0f, 255f, () -> c.highlightRed, v -> c.highlightRed = v, ""),
+                new Slider("Grün", 0f, 255f, () -> c.highlightGreen, v -> c.highlightGreen = v, ""),
+                new Slider("Blau", 0f, 255f, () -> c.highlightBlue, v -> c.highlightBlue = v, ""))));
         l.add(new Card(1, "Kit", "Kit-Check", "Zeigt, was dir fehlt", () -> c.kitCheck, v -> c.kitCheck = v, null, null));
         l.add(new Card(1, "Kit", "Kit speichern", c.kit.isEmpty() ? "Noch kein Kit" : "Kit ist gespeichert", null, null,
                 "Speichern", Extras::saveKit));
@@ -284,6 +308,12 @@ public class MenuScreen extends Screen {
         if (popup != null) {
             hits.clear();
             g.text(font, popupTitle, cx + 4, top + 4, Theme.accent());
+            // Vorschau der gewählten Rahmenfarbe
+            if (popupTitle.equals("Rahmenfarbe")) {
+                Config c = Config.INSTANCE;
+                round(g, cx + cw - 24, top + 2, 16, 12, 3, 0xFF000000
+                        | (int) c.highlightRed << 16 | (int) c.highlightGreen << 8 | (int) c.highlightBlue);
+            }
             int sy = top + 22;
             for (Slider s : popup) {
                 slider(g, s, cx + 8, sy, cw - 16);

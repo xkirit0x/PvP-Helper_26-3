@@ -7,6 +7,8 @@ import com.google.gson.JsonParser;
 import com.mojang.serialization.JsonOps;
 import net.minecraft.world.item.component.ItemContainerContents;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
+import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
@@ -59,12 +61,46 @@ public final class Extras {
         return !Config.INSTANCE.hideChatCoords || !COORDS.matcher(message.getString()).find();
     }
 
+    // Nur das Inventar, das direkt nach /invsee aufgeht, bekommt die Zusammenfassung
+    private static long invseeTime;
+    private static net.minecraft.world.inventory.AbstractContainerMenu foreign;
+    // Klickflächen der Leiste: x, y, Breite, Höhe
+    private static int[] toggleArea, settingsArea, panelArea;
+
+    private static void command(String command) {
+        String[] parts = command.trim().split("\\s+");
+        boolean invsee = parts.length > 1 && parts[0].toLowerCase(java.util.Locale.ROOT).endsWith("invsee");
+        invseeTime = invsee ? System.currentTimeMillis() : 0;
+    }
+
+    private static boolean inside(int[] a, double x, double y) {
+        return a != null && x >= a[0] && x < a[0] + a[2] && y >= a[1] && y < a[1] + a[3];
+    }
+
     public static void register() {
+        ClientSendMessageEvents.COMMAND.register(Extras::command);
         ClientReceiveMessageEvents.ALLOW_GAME.register((message, overlay) -> allowed(message));
         ClientReceiveMessageEvents.ALLOW_CHAT.register((message, signed, sender, params, time) -> allowed(message));
         ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
             if (screen instanceof AbstractContainerScreen<?> container && !(screen instanceof CreativeModeInventoryScreen)) {
+                if (!(screen instanceof InventoryScreen) && System.currentTimeMillis() - invseeTime < 5000) {
+                    foreign = container.getMenu();
+                    invseeTime = 0;
+                }
+                toggleArea = settingsArea = panelArea = null;
                 ScreenEvents.afterExtract(screen).register((s, g, mouseX, mouseY, tick) -> draw(g, container));
+                // Klicks auf die Leiste abfangen, sonst wirft Minecraft das gehaltene Item weg
+                ScreenMouseEvents.allowMouseClick(screen).register((s, event) -> {
+                    if (!inside(panelArea, event.x(), event.y())) return true;
+                    if (inside(toggleArea, event.x(), event.y())) {
+                        Config.INSTANCE.summaryOpen = !Config.INSTANCE.summaryOpen;
+                        Config.save();
+                    } else if (inside(settingsArea, event.x(), event.y())) {
+                        client.gui.setScreen(MenuScreen.inventory(s));
+                    }
+                    return false;
+                });
+                ScreenMouseEvents.allowMouseRelease(screen).register((s, event) -> !inside(panelArea, event.x(), event.y()));
             }
         });
     }
@@ -116,7 +152,9 @@ public final class Extras {
         Map<String, Integer> found = new LinkedHashMap<>();
         count(slot.getItem(), found);
         if (found.keySet().stream().noneMatch(Config.INSTANCE.searched::contains)) return;
-        int color = Theme.accent(), x = slot.x, y = slot.y;
+        Config c = Config.INSTANCE;
+        int color = 0xFF000000 | (int) c.highlightRed << 16 | (int) c.highlightGreen << 8 | (int) c.highlightBlue;
+        int x = slot.x, y = slot.y;
         g.fill(x, y, x + 16, y + 1, color);
         g.fill(x, y + 15, x + 16, y + 16, color);
         g.fill(x, y + 1, x + 1, y + 15, color);
@@ -126,40 +164,86 @@ public final class Extras {
     private static void draw(GuiGraphicsExtractor g, AbstractContainerScreen<?> screen) {
         var mc = Minecraft.getInstance();
         if (mc.player == null) return;
-        Config c = Config.INSTANCE;
-        boolean own = screen instanceof InventoryScreen;
-        if (own ? !c.kitCheck || c.kit.isEmpty() : !c.summary || c.searched.isEmpty()) return;
+        if (screen instanceof InventoryScreen) kitCheck(g, mc);
+        else if (screen.getMenu() == foreign) summary(g, mc, screen);
+    }
 
-        Map<String, Integer> found = new LinkedHashMap<>();
-        for (Slot slot : screen.getMenu().slots) {
-            if ((slot.container == mc.player.getInventory()) == own) count(slot.getItem(), found);
-        }
+    private static void kitCheck(GuiGraphicsExtractor g, Minecraft mc) {
+        Config c = Config.INSTANCE;
+        if (!c.kitCheck || c.kit.isEmpty()) return;
         // beim eigenen Inventar zählt alles, auch Rüstung und zweite Hand
-        if (own) {
-            found.clear();
-            Inventory inventory = mc.player.getInventory();
-            for (int i = 0; i < inventory.getContainerSize(); i++) {
-                ItemStack stack = inventory.getItem(i);
-                if (!stack.isEmpty()) found.merge(Config.id(stack), stack.getCount(), Integer::sum);
-            }
+        Map<String, Integer> found = new LinkedHashMap<>();
+        Inventory inventory = mc.player.getInventory();
+        for (int i = 0; i < inventory.getContainerSize(); i++) {
+            ItemStack stack = inventory.getItem(i);
+            if (!stack.isEmpty()) found.merge(Config.id(stack), stack.getCount(), Integer::sum);
         }
 
         int row = 0;
-        g.text(mc.font, own ? "Es fehlt:" : "Im Inventar:", 5, 30, Theme.accent());
+        g.text(mc.font, "Es fehlt:", 5, 30, Theme.accent());
         for (Item item : BuiltInRegistries.ITEM) {
             String id = BuiltInRegistries.ITEM.getKey(item).toString();
-            int amount;
-            if (own) {
-                amount = c.kit.getOrDefault(id, 0) - found.getOrDefault(id, 0);
-                if (amount <= 0) continue;
-            } else {
-                if (!c.searched.contains(id)) continue;
-                amount = found.getOrDefault(id, 0);
-            }
+            int amount = c.kit.getOrDefault(id, 0) - found.getOrDefault(id, 0);
+            if (amount <= 0) continue;
             int y = 42 + row++ * 18;
             g.item(new ItemStack(item), 5, y);
             g.text(mc.font, "x" + amount, 25, y + 4, 0xFFFFFFFF);
         }
-        if (own && row == 0) g.text(mc.font, "Kit vollständig", 5, 42, 0xFF55FF55);
+        if (row == 0) g.text(mc.font, "Kit vollständig", 5, 42, 0xFF55FF55);
+    }
+
+    /** Leiste rechts neben dem fremden Inventar. */
+    private static void summary(GuiGraphicsExtractor g, Minecraft mc, AbstractContainerScreen<?> screen) {
+        Config c = Config.INSTANCE;
+        toggleArea = settingsArea = panelArea = null;
+        if (!c.summary) return;
+
+        // Kisten-Fenster sind 176 breit und 114 + 18 je Reihe hoch
+        int rows = Math.max(1, (screen.getMenu().slots.size() - 36) / 9);
+        int x = (screen.width + 176) / 2 + 4;
+        int y = Math.max(4, (screen.height - (114 + rows * 18)) / 2);
+
+        if (!c.summaryOpen) {
+            panelArea = toggleArea = new int[]{x, y, 16, 16};
+            MenuScreen.round(g, x, y, 16, 16, 5, Theme.accent());
+            g.centeredText(mc.font, ">", x + 8, y + 4, 0xFFFFFFFF);
+            return;
+        }
+
+        Map<String, Integer> found = new LinkedHashMap<>();
+        for (Slot slot : screen.getMenu().slots) {
+            if (slot.container != mc.player.getInventory()) count(slot.getItem(), found);
+        }
+        java.util.List<Item> picked = new java.util.ArrayList<>();
+        for (Item item : BuiltInRegistries.ITEM) {
+            if (c.searched.contains(BuiltInRegistries.ITEM.getKey(item).toString())) picked.add(item);
+        }
+
+        // bei vielen Items mehrere Spalten
+        int maxRows = Math.max(1, (screen.height - y - 44) / 18);
+        int columns = Math.max(1, (picked.size() + maxRows - 1) / maxRows);
+        int lines = Math.max(1, Math.min(maxRows, picked.size()));
+        int w = Math.max(84, columns * 46 + 8), h = 22 + lines * 18 + 20;
+
+        panelArea = new int[]{x, y, w, h};
+        toggleArea = new int[]{x + w - 18, y + 3, 14, 14};
+        settingsArea = new int[]{x + 4, y + h - 18, w - 8, 14};
+
+        MenuScreen.round(g, x, y, w, h, 7, Theme.shade(0.15f, (int) (255 * (1 - c.transparency))));
+        g.text(mc.font, "Inhalt", x + 6, y + 6, Theme.accent());
+        MenuScreen.round(g, toggleArea[0], toggleArea[1], 14, 14, 5, Theme.shade(0.6f, 255));
+        g.centeredText(mc.font, "<", toggleArea[0] + 7, toggleArea[1] + 3, 0xFFFFFFFF);
+
+        for (int i = 0; i < picked.size(); i++) {
+            Item item = picked.get(i);
+            int ix = x + 6 + i / maxRows * 46, iy = y + 20 + i % maxRows * 18;
+            g.item(new ItemStack(item), ix, iy);
+            int amount = found.getOrDefault(BuiltInRegistries.ITEM.getKey(item).toString(), 0);
+            g.text(mc.font, "x" + amount, ix + 19, iy + 4, 0xFFFFFFFF);
+        }
+        if (picked.isEmpty()) g.text(mc.font, "Keine Items", x + 6, y + 24, 0xFFB9B3D1);
+
+        MenuScreen.round(g, settingsArea[0], settingsArea[1], settingsArea[2], 14, 5, Theme.accent());
+        g.centeredText(mc.font, "Optionen", x + w / 2, settingsArea[1] + 3, 0xFFFFFFFF);
     }
 }
